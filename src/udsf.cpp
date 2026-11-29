@@ -10,7 +10,6 @@ bool Record::operator()(const Record record) const noexcept {
 std::string Record::toJsonString() const {
     nlohmann::json j;
     if (blocks.size() > 0) {
-        std::cout << "Blocks added to asnwer\n";
         for (auto block : blocks) {
             j["blocks"].push_back(block.second);
         }
@@ -22,7 +21,6 @@ std::string Record::toJsonString() const {
 std::string Record::toJsonStringNoMeta() const {
     nlohmann::json j;
     if (blocks.size() > 0) {
-        std::cout << "Blocks added to asnwer\n";
         for (auto block : blocks) {
             j.push_back(block.second);
         }
@@ -70,18 +68,14 @@ void UDSF::createOrModifyRecord(const RecordPath &path, std::string body,
     if (record.recordId == "") {
         status = CREATED;
     }
-    std::cout << "Parse\n";
     nlohmann::json j = nlohmann::json::parse(body);  // body = "" -> exception
-    std::cout << "Write meta\n";
     record.recordId = path.recordId;
     record.meta = j["meta"];
     if (j.contains("blocks")) {
-        std::cout << "Write blocks\n";
         for (auto block : j["blocks"]) {
             record.blocks[block["Content-Id"]] = block;  // check block,
                                                          // content-type...
         }
-        std::cout << "Done\n";
     }
 }
 
@@ -143,7 +137,7 @@ void UDSF::createOrModifyBlock(
         record_it->second.blocks[blockId] == "") {
         status = CREATED;
     }
-    nlohmann::json j;  // = nlohmann::json::parse(body);
+    nlohmann::json j;
     j["Content-Id"] = blockId;
     j["Content-Type"] = content_type;
     j["content"] = body;  // Content? no parse?
@@ -169,4 +163,29 @@ void UDSF::deleteBlock(const RecordPath &path, std::string blockId,
     }
     record_it->second.blocks.erase(blockId);
     status = DELETED;
+}
+
+std::string UDSF::getRecordHash(RecordPath path) const {
+    auto record = getRecord(path);
+    if (!record) {
+        return "";
+    }
+    return std::to_string(std::hash<std::string>{}(record->toJsonString()));
+}
+
+std::string UDSF::getRecordNoMetaHash(RecordPath path) const {
+    auto record = getRecord(path);
+    if (!record) {
+        return "";
+    }
+    return std::to_string(
+        std::hash<std::string>{}(record->toJsonStringNoMeta()));
+}
+
+std::string UDSF::getBlockHash(RecordPath path, std::string blockId) const {
+    auto block = getBlock(path, blockId);
+    if (!block) {
+        return "";
+    }
+    return std::to_string(std::hash<std::string>{}(block->dump()));
 }

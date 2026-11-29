@@ -58,6 +58,10 @@ public:
     void deleteBlock(const RecordPath &path, std::string blockId,
                      Status &status);
 
+    std::string getRecordHash(RecordPath path) const;
+    std::string getRecordNoMetaHash(RecordPath path) const;
+    std::string getBlockHash(RecordPath path, std::string blockId) const;
+
     void save();
     void load();
 };

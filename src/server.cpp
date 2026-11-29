@@ -7,18 +7,51 @@
 
 namespace {
 
+enum Etag_Compare_Status { EQUAL, NOT_EQUAL, NONE };
+
+Etag_Compare_Status checkIfMatch(const httplib::Request &req,
+                                 std::string etag) {
+    if (!req.has_header("If-Match")) {
+        return NONE;
+    }
+    if (req.get_header_value("If-Match") == etag) {
+        return EQUAL;
+    }
+    return NOT_EQUAL;
+}
+
+Etag_Compare_Status checkIfNoneMatch(const httplib::Request &req,
+                                     std::string etag) {
+    if (!req.has_header("If-None-Match")) {
+        return NONE;
+    }
+    if (req.get_header_value("If-None-Match") == etag) {
+        return NOT_EQUAL;
+    }
+    return EQUAL;
+}
+
 void getRecordHandler(const httplib::Request &req, httplib::Response &res,
                       UDSF &udsf) {
     std::cout << "getRecord\n";
-    std::optional<Record> record = udsf.getRecord(RecordPath(
-        req.path_params.at("realmId"), req.path_params.at("storageId"),
-        req.path_params.at("recordId")));
+    auto record = udsf.getRecord(RecordPath(req.path_params.at("realmId"),
+                                            req.path_params.at("storageId"),
+                                            req.path_params.at("recordId")));
     if (record == std::nullopt) {
         res.status = 404;
     } else {
-        res.status = 200;
-        res.set_content((*record).toJsonString(),
-                        "application/json");  // get content type from record
+        std::string answer = record->toJsonString();
+        std::string hash = std::to_string(std::hash<std::string>{}(answer));
+        res.set_header("ETag", hash);
+
+        auto etag_status = checkIfNoneMatch(req, hash);
+
+        if (etag_status == EQUAL) {
+            res.status = 304;
+        } else {
+            res.status = 200;
+            res.set_content(answer, "application/json");
+        }
     }
 }
 
@@ -26,10 +59,39 @@ void createOrModifyRecordHandler(const httplib::Request &req,
                                  httplib::Response &res, UDSF &udsf) {
     std::cout << "createOrModifyRecord\n";
     Status status = DEFAULT;
+    if (req.body == "") {
+        res.status = 400;
+        return;
+    }
+    std::string hash = udsf.getRecordHash(RecordPath(
+        req.path_params.at("realmId"), req.path_params.at("storageId"),
+        req.path_params.at("recordId")));
+
+    auto etag_status = checkIfMatch(req, hash);
+    auto etag_status_none = checkIfNoneMatch(req, hash);
+
+    if (etag_status != NONE && etag_status_none != NONE) {
+        res.status = 400;
+        return;
+    }
+    if (etag_status == NOT_EQUAL || etag_status_none == EQUAL) {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+    if (((req.get_header_value("If-None-Match") == "*") && hash != "") ||
+        ((req.get_header_value("If-None-Match") != "*") &&
+         (req.get_header_value("If-None-Match") != "") && hash == "")) {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+
     udsf.createOrModifyRecord(RecordPath(req.path_params.at("realmId"),
                                          req.path_params.at("storageId"),
                                          req.path_params.at("recordId")),
                               req.body, status);
+    res.set_header("ETag", hash);
     if (status == CREATED) {
         res.status = 201;
     } else if (status == MODIFIED) {
@@ -41,6 +103,19 @@ void deleteRecordHandler(const httplib::Request &req, httplib::Response &res,
                          UDSF &udsf) {
     std::cout << "deleteRecord\n";
     Status status = DEFAULT;
+
+    std::string hash = udsf.getRecordHash(RecordPath(
+        req.path_params.at("realmId"), req.path_params.at("storageId"),
+        req.path_params.at("recordId")));
+
+    auto etag_status = checkIfMatch(req, hash);
+
+    if (etag_status == NOT_EQUAL && hash != "") {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+
     udsf.deleteRecord(RecordPath(req.path_params.at("realmId"),
                                  req.path_params.at("storageId"),
                                  req.path_params.at("recordId")),
@@ -48,6 +123,7 @@ void deleteRecordHandler(const httplib::Request &req, httplib::Response &res,
     if (status == NOT_FOUND) {
         res.status = 404;
     } else if (status == DELETED) {
+        res.set_header("ETag", hash);
         res.status = 204;
     }
 }
@@ -76,17 +152,16 @@ void getBlockHandler(const httplib::Request &req, httplib::Response &res,
     if (!block) {
         res.status = 404;
     } else {
-        std::cout << "Try\n";
-        std::cout << "block type: " << (*block).type_name() << "\n";
-        std::cout << "block dump: " << (*block).dump() << "\n";
+
         std::string content = (*block)["content"];
-        std::cout << "Success\n";
-        std::string content_type =
-            nlohmann::to_string((*block)["Content-Type"]);
-        if ((*block)["Content-Type"].is_string()) {
+        std::string hash = std::to_string(std::hash<std::string>{}(content));
+
+        std::string content_type = (*block)["Content-Type"];
+        /*if ((*block)["Content-Type"].is_string()) {
             content_type = (*block)["Content-Type"];
-        }
-        nlohmann::to_string((*block)["Content-Type"]);
+        }*/
+        res.status = 200;
+        res.set_header("ETag", hash);
         res.set_content(content, content_type);
     }
 }
@@ -95,14 +170,47 @@ void createOrModifyBlockHandler(const httplib::Request &req,
                                 httplib::Response &res, UDSF &udsf) {
     std::cout << "createOrModifyBlock\n";
     Status status = DEFAULT;
+    if (req.body == "") {
+        res.status = 400;
+        return;
+    }
+
+    std::string hash =
+        udsf.getBlockHash(RecordPath(req.path_params.at("realmId"),
+                                     req.path_params.at("storageId"),
+                                     req.path_params.at("recordId")),
+                          req.path_params.at("blockId"));
+
+    auto etag_status = checkIfMatch(req, hash);
+    auto etag_status_none = checkIfNoneMatch(req, hash);
+
+    if (etag_status != NONE && etag_status_none != NONE) {
+        res.status = 400;
+        return;
+    }
+    if (etag_status == NOT_EQUAL || etag_status_none == EQUAL) {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+    if (((req.get_header_value("If-None-Match") == "*") && hash != "") ||
+        ((req.get_header_value("If-None-Match") != "*") &&
+         (req.get_header_value("If-None-Match") != "") && hash == "")) {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+
     udsf.createOrModifyBlock(RecordPath(req.path_params.at("realmId"),
                                         req.path_params.at("storageId"),
                                         req.path_params.at("recordId")),
                              req.path_params.at("blockId"), req.body,
                              req.get_header_value("Content-Type"), status);
     if (status == CREATED) {
+        res.set_header("ETag", hash);
         res.status = 201;
     } else if (status == MODIFIED) {
+        res.set_header("ETag", hash);
         res.status = 204;
     } else if (status == NOT_FOUND) {
         res.status = 404;
@@ -113,11 +221,27 @@ void deleteBlockHandler(const httplib::Request &req, httplib::Response &res,
                         UDSF &udsf) {
     std::cout << "deleteBlock\n";
     Status status = DEFAULT;
+
+    std::string hash =
+        udsf.getBlockHash(RecordPath(req.path_params.at("realmId"),
+                                     req.path_params.at("storageId"),
+                                     req.path_params.at("recordId")),
+                          req.path_params.at("blockId"));
+
+    auto etag_status = checkIfMatch(req, hash);
+
+    if (etag_status == NOT_EQUAL && hash != "") {
+        res.status = 412;
+        res.set_header("ETag", hash);
+        return;
+    }
+
     udsf.deleteBlock(RecordPath(req.path_params.at("realmId"),
                                 req.path_params.at("storageId"),
                                 req.path_params.at("recordId")),
                      req.path_params.at("blockId"), status);
     if (status == DELETED) {
+        res.set_header("ETag", hash);
         res.status = 201;
     } else if (status == NOT_FOUND) {
         res.status = 404;
