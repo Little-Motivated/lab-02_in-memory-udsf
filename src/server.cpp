@@ -91,6 +91,9 @@ void createOrModifyRecordHandler(const httplib::Request &req,
                                          req.path_params.at("storageId"),
                                          req.path_params.at("recordId")),
                               req.body, status);
+    hash = udsf.getRecordHash(RecordPath(req.path_params.at("realmId"),
+                                         req.path_params.at("storageId"),
+                                         req.path_params.at("recordId")));
     res.set_header("ETag", hash);
     if (status == CREATED) {
         res.status = 201;
@@ -123,7 +126,7 @@ void deleteRecordHandler(const httplib::Request &req, httplib::Response &res,
     if (status == NOT_FOUND) {
         res.status = 404;
     } else if (status == DELETED) {
-        res.set_header("ETag", hash);
+        res.set_header("ETag", hash);  // ??? Запись удалена
         res.status = 204;
     }
 }
@@ -134,10 +137,16 @@ void getBlockListHandler(const httplib::Request &req, httplib::Response &res,
     std::optional<Record> record = udsf.getBlockList(RecordPath(
         req.path_params.at("realmId"), req.path_params.at("storageId"),
         req.path_params.at("recordId")));
+
+    std::string hash = udsf.getRecordNoMetaHash(RecordPath(
+        req.path_params.at("realmId"), req.path_params.at("storageId"),
+        req.path_params.at("recordId")));
+
     if (record == std::nullopt) {
         res.status = 404;
     } else {
         res.status = 200;
+        res.set_header("ETag", hash);
         res.set_content((*record).toJsonStringNoMeta(), "application/json");
     }
 }
@@ -152,14 +161,9 @@ void getBlockHandler(const httplib::Request &req, httplib::Response &res,
     if (!block) {
         res.status = 404;
     } else {
-
         std::string content = (*block)["content"];
         std::string hash = std::to_string(std::hash<std::string>{}(content));
-
         std::string content_type = (*block)["Content-Type"];
-        /*if ((*block)["Content-Type"].is_string()) {
-            content_type = (*block)["Content-Type"];
-        }*/
         res.status = 200;
         res.set_header("ETag", hash);
         res.set_content(content, content_type);
@@ -206,6 +210,10 @@ void createOrModifyBlockHandler(const httplib::Request &req,
                                         req.path_params.at("recordId")),
                              req.path_params.at("blockId"), req.body,
                              req.get_header_value("Content-Type"), status);
+    hash = udsf.getBlockHash(RecordPath(req.path_params.at("realmId"),
+                                        req.path_params.at("storageId"),
+                                        req.path_params.at("recordId")),
+                             req.path_params.at("blockId"));
     if (status == CREATED) {
         res.set_header("ETag", hash);
         res.status = 201;
@@ -235,13 +243,12 @@ void deleteBlockHandler(const httplib::Request &req, httplib::Response &res,
         res.set_header("ETag", hash);
         return;
     }
-
     udsf.deleteBlock(RecordPath(req.path_params.at("realmId"),
                                 req.path_params.at("storageId"),
                                 req.path_params.at("recordId")),
                      req.path_params.at("blockId"), status);
     if (status == DELETED) {
-        res.set_header("ETag", hash);
+        res.set_header("ETag", hash);  // ??? Блок удален
         res.status = 201;
     } else if (status == NOT_FOUND) {
         res.status = 404;
