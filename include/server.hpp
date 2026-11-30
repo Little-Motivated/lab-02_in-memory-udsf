@@ -4,7 +4,7 @@
 
 class UDSFServer {
 public:
-    void run(std::string host, unsigned int port);
+    void run(std::string host, unsigned int port, std::string file_path = "");
 
 private:
     UDSF udsf;

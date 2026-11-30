@@ -257,7 +257,8 @@ void deleteBlockHandler(const httplib::Request &req, httplib::Response &res,
 
 };  // namespace
 
-void UDSFServer::run(std::string host, unsigned int port) {
+void UDSFServer::run(std::string host, unsigned int port,
+                     std::string file_path) {
     server.set_exception_handler([](const httplib::Request &req,
                                     httplib::Response &res,
                                     std::exception_ptr ep) {
@@ -268,8 +269,10 @@ void UDSFServer::run(std::string host, unsigned int port) {
             res.set_content(std::string("Error: ") + e.what(), "text/plain");
         }
     });
+    udsf.load(file_path);
     registerHandlers(server, udsf);
     server.listen(host, port);
+    udsf.save(file_path);
 }
 
 void UDSFServer::registerHandlers(httplib::Server &server, UDSF &udsf) {

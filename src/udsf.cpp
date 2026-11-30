@@ -3,10 +3,6 @@
 
 #include <optional>
 
-bool Record::operator()(const Record record) const noexcept {
-    return recordId < record.recordId;
-}
-
 std::string Record::toJsonString() const {
     nlohmann::json j;
     if (blocks.size() > 0) {
@@ -28,9 +24,29 @@ std::string Record::toJsonStringNoMeta() const {
     return nlohmann::to_string(j);
 }
 
+bool Record::operator()(const Record record) const noexcept {
+    return recordId < record.recordId;
+}
+
 bool operator<(const Record &lhs, const Record &rhs) noexcept {
     return lhs.recordId < rhs.recordId;
 }
+
+void to_json(nlohmann::json &j, const Record &record) {
+    j["blocks"] = record.blocks;
+    j["meta"] = record.meta;
+}
+
+void from_json(const nlohmann::json &j, Record &record) {
+    record.blocks = j["blocks"];
+    record.meta = j["meta"];
+}
+
+/*void to_json(nlohmann::json &j, std::map<std::string, Record> &map) {
+    for ( &item : map) {
+        j[item.first] = item.second;
+    }
+}*/
 
 std::optional<std::reference_wrapper<Record>>
 UDSF::getRecordLink(const RecordPath &path) {
@@ -77,6 +93,7 @@ void UDSF::createOrModifyRecord(const RecordPath &path, std::string body,
                                                          // content-type...
         }
     }
+    save(file_path);
 }
 
 void UDSF::deleteRecord(const RecordPath &path, Status &status) {
@@ -94,6 +111,7 @@ void UDSF::deleteRecord(const RecordPath &path, Status &status) {
     }
     records_map.erase(record_it);
     status = DELETED;
+    save(file_path);
 }
 
 std::optional<Record> UDSF::getBlockList(const RecordPath &path) const {
@@ -140,8 +158,9 @@ void UDSF::createOrModifyBlock(
     nlohmann::json j;
     j["Content-Id"] = blockId;
     j["Content-Type"] = content_type;
-    j["content"] = body;  // Content? no parse?
+    j["content"] = body;
     record_it->second.blocks[blockId] = j;
+    save(file_path);
 }
 
 void UDSF::deleteBlock(const RecordPath &path, std::string blockId,
@@ -163,6 +182,7 @@ void UDSF::deleteBlock(const RecordPath &path, std::string blockId,
     }
     record_it->second.blocks.erase(blockId);
     status = DELETED;
+    save(file_path);
 }
 
 std::string UDSF::getRecordHash(RecordPath path) const {
@@ -188,4 +208,43 @@ std::string UDSF::getBlockHash(RecordPath path, std::string blockId) const {
         return "";
     }
     return std::to_string(std::hash<std::string>{}(block->dump()));
+}
+
+void UDSF::save(std::string file_path) const {
+    if (file_path == "") {
+        return;
+    }
+    nlohmann::json j;
+    for (auto &item : realms_storages) {
+        j[item.first.first][item.first.second] = nlohmann::json(item.second);
+    }
+    std::ofstream file(file_path);
+    if (!file.is_open()) {
+        throw std::runtime_error("File " + file_path + " not opened");
+    }
+    file << j.dump();
+}
+
+void UDSF::load(std::string _file_path) {
+    file_path = _file_path;
+    if (file_path == "") {
+        return;
+    }
+    std::ifstream file(file_path);
+    if (!file.is_open()) {
+        throw std::runtime_error("File " + file_path + " not opened");
+    }
+    if (file.peek() == EOF) {
+        return;
+    }
+
+    nlohmann::json j = nlohmann::json::parse(file);
+
+    for (const auto &[realm, storages] : j.items()) {
+        for (const auto &[storage, records] : storages.items()) {
+            for (const auto &[recordId, record] : records.items()) {
+                realms_storages[{realm, storage}][recordId] = record;
+            }
+        }
+    }
 }

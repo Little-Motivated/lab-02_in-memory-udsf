@@ -5,8 +5,7 @@
 
 enum Status { DEFAULT, NOT_FOUND, CREATED, MODIFIED, DELETED };
 
-class Record {
-public:
+struct Record {
     std::string recordId;
     nlohmann::json meta;
     std::map<std::string, nlohmann::json> blocks;
@@ -22,6 +21,9 @@ public:
     bool operator()(const Record) const noexcept;
     friend bool operator<(const Record &lhs, const Record &rhs) noexcept;
 };
+
+void to_json(nlohmann::json &j, const Record &record);
+void from_json(const nlohmann::json &j, Record &record);
 
 class RecordPath {
 public:
@@ -39,12 +41,12 @@ class UDSF {
 private:
     std::map<std::pair<std::string, std::string>, std::map<std::string, Record>>
         realms_storages;
-    // void findRecord(RecordPath &path) const;
 
     std::optional<std::reference_wrapper<Record>>
     getRecordLink(const RecordPath &path);
 
 public:
+    std::string file_path = "";
     std::optional<Record> getRecord(const RecordPath &path) const;
     void createOrModifyRecord(const RecordPath &path, std::string body,
                               Status &status);
@@ -62,6 +64,6 @@ public:
     std::string getRecordNoMetaHash(RecordPath path) const;
     std::string getBlockHash(RecordPath path, std::string blockId) const;
 
-    void save();
-    void load();
+    void save(std::string file_path) const;
+    void load(std::string file_path);
 };
