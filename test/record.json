@@ -1,0 +1,24 @@
+{
+    "meta": {
+        "tags": {
+            "tag1": [
+                "value1"
+            ],
+            "tag2": [
+                "value2"
+            ]
+        }
+    },
+    "blocks": [
+        {
+            "Content-Id": "userDefBinaryBlob",
+            "Content-Type": "text/plain",
+            "content": "QmxvY2sgY29udGVudA=="
+        },
+        {
+            "Content-Id": "userDefJsonBlob",
+            "Content-Type": "application/json",
+            "content": "{'key': 'ftsimpletype-999550000000002','value': 'A3E71A78377179B5B91A;imsi-999550000000123'}"
+        }
+    ]
+}
