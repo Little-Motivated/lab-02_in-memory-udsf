@@ -126,7 +126,7 @@ void deleteRecordHandler(const httplib::Request &req, httplib::Response &res,
     if (status == NOT_FOUND) {
         res.status = 404;
     } else if (status == DELETED) {
-        res.set_header("ETag", hash);  // ??? Запись удалена
+        res.set_header("ETag", hash);
         res.status = 204;
     }
 }
@@ -248,7 +248,7 @@ void deleteBlockHandler(const httplib::Request &req, httplib::Response &res,
                                 req.path_params.at("recordId")),
                      req.path_params.at("blockId"), status);
     if (status == DELETED) {
-        res.set_header("ETag", hash);  // ??? Блок удален
+        res.set_header("ETag", hash);
         res.status = 201;
     } else if (status == NOT_FOUND) {
         res.status = 404;
@@ -279,38 +279,38 @@ void UDSFServer::registerHandlers(httplib::Server &server, UDSF &udsf) {
     server.Get("/nudsf-dr/v1/:realmId/:storageId/records/:recordId",
                [&udsf](const httplib::Request &req, httplib::Response &res) {
                    getRecordHandler(req, res, udsf);
-               });  // getRecord
+               });
 
     server.Put("/nudsf-dr/v1/:realmId/:storageId/records/:recordId",
                [&udsf](const httplib::Request &req, httplib::Response &res) {
                    createOrModifyRecordHandler(req, res, udsf);
-               });  // createOrModifyRecord
+               });
 
     server.Delete("/nudsf-dr/v1/:realmId/:storageId/records/:recordId",
                   [&udsf](const httplib::Request &req, httplib::Response &res) {
                       deleteRecordHandler(req, res, udsf);
-                  });  // deleteRecord
+                  });
 
     server.Get("/nudsf-dr/v1/:realmId/:storageId/records/:recordId/blocks",
                [&udsf](const httplib::Request &req, httplib::Response &res) {
                    getBlockListHandler(req, res, udsf);
-               });  // getBlockList
+               });
 
     server.Get(
         "/nudsf-dr/v1/:realmId/:storageId/records/:recordId/blocks/:blockId",
         [&udsf](const httplib::Request &req, httplib::Response &res) {
             getBlockHandler(req, res, udsf);
-        });  // getBlock
+        });
 
     server.Put(
         "/nudsf-dr/v1/:realmId/:storageId/records/:recordId/blocks/:blockId",
         [&udsf](const httplib::Request &req, httplib::Response &res) {
             createOrModifyBlockHandler(req, res, udsf);
-        });  // createOrModifyBlock
+        });
 
     server.Delete(
         "/nudsf-dr/v1/:realmId/:storageId/records/:recordId/blocks/:blockId",
         [&udsf](const httplib::Request &req, httplib::Response &res) {
             deleteBlockHandler(req, res, udsf);
-        });  // deleteBlock
+        });
 }

@@ -77,20 +77,18 @@ std::optional<Record> UDSF::getRecord(const RecordPath &path) const {
 
 void UDSF::createOrModifyRecord(const RecordPath &path, std::string body,
                                 Status &status) {
-    // get-previous? read blocks from body?
     status = MODIFIED;
     auto &records_map = realms_storages[{path.realmId, path.storageId}];
     auto &record = records_map[path.recordId];
     if (record.recordId == "") {
         status = CREATED;
     }
-    nlohmann::json j = nlohmann::json::parse(body);  // body = "" -> exception
+    nlohmann::json j = nlohmann::json::parse(body);
     record.recordId = path.recordId;
     record.meta = j["meta"];
     if (j.contains("blocks")) {
         for (auto block : j["blocks"]) {
-            record.blocks[block["Content-Id"]] = block;  // check block,
-                                                         // content-type...
+            record.blocks[block["Content-Id"]] = block;  // content-type
         }
     }
     save(file_path);
